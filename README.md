@@ -66,7 +66,7 @@ The core logic relies on converting the normalized `(x, y)` coordinates provided
 
 ### 🗺️ Roadmap (Future Scope)
 
-- [ ] **Offline Bot Mode:** Simulate an AI opponent on the screen with dynamic fatigue scaling.
+- [x] **Offline Bot Mode:** Simulate an AI opponent on the screen with dynamic fatigue scaling.
 - [ ] **1v1 Multiplayer:** Implement WebSockets for real-time matchmaking and competitive 30-second battles.
 - [ ] **Mobile Integration:** Port the computer vision logic into a cross-platform (Flutter/React Native) or native Android environment.
 
