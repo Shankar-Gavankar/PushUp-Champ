@@ -1,0 +1,6 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.PushUpChamp" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/champ_bg</item>
+        <item name="android:windowBackground">@color/champ_bg</item>
+    </style>
+</resources>

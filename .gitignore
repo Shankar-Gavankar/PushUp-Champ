@@ -1,3 +1,23 @@
 **/venv/
 **/__pycache__/
 *.pyc
+
+# --- Android Studio & Gradle ---
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+
+# --- Android App Specific ---
+android-app/build/
+android-app/app/build/
+
+# --- APKs ---
+*.apk
+*.ap_
+*.aab
