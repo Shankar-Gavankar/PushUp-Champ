@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">PushUp Champ</string>
+    <string name="leaderboard_title">Today\'s Top 50</string>
+    <string name="leaderboard_empty">No workouts logged today yet — be the first!</string>
+    <string name="leaderboard_reps_format">%d reps</string>
 </resources>

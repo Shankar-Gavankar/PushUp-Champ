@@ -5,4 +5,5 @@
     <color name="champ_danger">#FF5252</color>
     <color name="champ_success">#4CD964</color>
     <color name="champ_surface">#1A1530</color>
+    <color name="champ_success_row_text">#4CD964</color>
 </resources>

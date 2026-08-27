@@ -3,4 +3,20 @@
         <item name="android:statusBarColor">@color/champ_bg</item>
         <item name="android:windowBackground">@color/champ_bg</item>
     </style>
+
+    <!--
+      Separate theme for classic-Views screens (LeaderboardActivity) that
+      use AppCompatActivity + MaterialToolbar/RecyclerView. Those require
+      an AppCompat/MaterialComponents theme — an android:Theme.* parent
+      (like the one above, used by the Compose-based MainActivity) crashes
+      immediately with "You need to use a Theme.AppCompat theme (or
+      descendant) with this activity."
+    -->
+    <style name="Theme.PushUpChamp.Leaderboard" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@color/champ_bg</item>
+        <item name="android:windowBackground">@color/champ_bg</item>
+        <item name="colorPrimary">@color/champ_primary</item>
+        <item name="colorPrimaryDark">@color/champ_bg</item>
+        <item name="colorAccent">@color/champ_accent</item>
+    </style>
 </resources>

@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
+import com.google.firebase.auth.FirebaseAuth
 import com.pushupchamp.app.data.BotOpponent
+import com.pushupchamp.app.data.UserStatsRepository
 import com.pushupchamp.app.vision.RepCounterEngine
 import com.pushupchamp.app.vision.TtsAnnouncer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +27,12 @@ data class PushUpUiState(
     val botCount: Int = 0,
     val xp: Int = 0,
     val level: Int = 1,
-    val landmarksForOverlay: List<NormalizedLandmark>? = null
+    val landmarksForOverlay: List<NormalizedLandmark>? = null,
+    val syncError: String? = null,
+    /** Consecutive reps completed within COMBO_WINDOW_MS of each other. */
+    val comboCount: Int = 0,
+    /** Bumped every time a rep lands, purely so the UI can key a one-shot animation off it. */
+    val repEventId: Int = 0
 ) {
     companion object {
         const val ROUND_DURATION_SECONDS = 30
@@ -37,12 +44,14 @@ class PushUpViewModel(application: Application) : AndroidViewModel(application) 
     private val repEngine = RepCounterEngine()
     private val bot = BotOpponent(BotOpponent.Difficulty.NORMAL)
     private val tts = TtsAnnouncer(application)
+    private val statsRepository = UserStatsRepository()
 
     private val _uiState = MutableStateFlow(PushUpUiState())
     val uiState: StateFlow<PushUpUiState> = _uiState.asStateFlow()
 
     private var roundStartMs: Long = 0L
     private var timerJob: kotlinx.coroutines.Job? = null
+    private var lastRepAtMs: Long = 0L
 
     /**
      * Called from the PoseLandmarker result callback (background thread —
@@ -66,13 +75,20 @@ class PushUpViewModel(application: Application) : AndroidViewModel(application) 
         if (frame.repJustCompleted) {
             val newCount = frame.count
             val (newXp, newLevel) = computeXpLevel(newCount)
+
+            val gap = nowMs - lastRepAtMs
+            val newCombo = if (gap in 1 until COMBO_WINDOW_MS) state.comboCount + 1 else 1
+            lastRepAtMs = nowMs
+
             _uiState.value = state.copy(
                 count = newCount,
                 angle = frame.angle,
                 stepBackWarning = false,
                 xp = newXp,
                 level = newLevel,
-                landmarksForOverlay = frame.landmarksForOverlay
+                landmarksForOverlay = frame.landmarksForOverlay,
+                comboCount = newCombo,
+                repEventId = state.repEventId + 1
             )
             tts.announceCount(newCount)
         } else {
@@ -89,6 +105,7 @@ class PushUpViewModel(application: Application) : AndroidViewModel(application) 
         repEngine.reset()
         bot.reset()
         roundStartMs = System.currentTimeMillis()
+        lastRepAtMs = 0L
         _uiState.value = PushUpUiState(roundState = RoundState.RUNNING)
         tts.announce("Go")
 
@@ -119,6 +136,32 @@ class PushUpViewModel(application: Application) : AndroidViewModel(application) 
             if (finalCount > botCount) "Time! You win with $finalCount reps"
             else "Time! $finalCount reps. Try again"
         )
+        syncWorkoutToCloud(finalCount)
+    }
+
+    /**
+     * Pushes this round's reps to Firestore (all-time total, today's
+     * leaderboard entry, and streak) so the Leaderboard screen and the
+     * user's profile stay up to date. Fire-and-forget from the UI's
+     * perspective — a failure here (e.g. offline) doesn't block the local
+     * result screen, it just won't show up on the cloud leaderboard yet.
+     */
+    private fun syncWorkoutToCloud(reps: Int) {
+        val user = FirebaseAuth.getInstance().currentUser ?: return
+        if (reps <= 0) return
+        viewModelScope.launch {
+            try {
+                statsRepository.recordWorkout(
+                    uid = user.uid,
+                    displayName = user.displayName,
+                    photoUrl = user.photoUrl?.toString(),
+                    repsThisSession = reps
+                )
+            } catch (e: Exception) {
+                // Non-fatal: local session result is already shown to the user.
+                _uiState.value = _uiState.value.copy(syncError = e.message)
+            }
+        }
     }
 
     fun resetRound() {
@@ -136,6 +179,11 @@ class PushUpViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun repEngineInstance() = repEngine
+
+    companion object {
+        /** Reps landing within this window of each other extend the combo streak. */
+        private const val COMBO_WINDOW_MS = 2500L
+    }
 
     override fun onCleared() {
         super.onCleared()
