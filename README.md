@@ -8,7 +8,7 @@
 
 **PushUp Champ** is an AI-powered fitness tracking application that transforms physical pushups into an interactive, gamified competition.
 
-Originally architected as a mathematical computer vision prototype in Python, the project has evolved into a production-ready, full-stack native Android application featuring on-device pose estimation, Firebase authentication, cloud-synced workout statistics, and a daily global leaderboard.
+Originally architected as a mathematical computer vision prototype in Python, the project has evolved into a production-ready, full-stack native Android application featuring on-device pose estimation, a boss-battle-style combat HUD, Firebase authentication, cloud-synced workout statistics, and a daily global leaderboard.
 
 ---
 
@@ -28,7 +28,7 @@ PushUp-Champ/
 │   │   │   ├── auth/          # Firebase Auth & Google Sign-In integration
 │   │   │   ├── data/          # Firestore repositories & Bot state machine
 │   │   │   ├── leaderboard/   # RecyclerView & Firestore collection-group queries
-│   │   │   ├── ui/            # Jetpack Compose HUD & CameraX preview canvas
+│   │   │   ├── ui/            # Jetpack Compose boss-battle HUD & CameraX preview canvas
 │   │   │   └── vision/        # MediaPipe Tasks PoseLandmarker & Angle Math
 │   │   └── src/main/assets/   # Pose Landmarker .task model storage
 │   └── build.gradle.kts       # App-level dependencies & build rules
@@ -42,7 +42,7 @@ PushUp-Champ/
 | **Camera Feed**   | `cv2.VideoCapture(0)` loop                 | Android **CameraX** `ImageAnalysis` (Front Camera)            |
 | **ML Engine**     | Legacy `mediapipe.solutions.pose`          | **MediaPipe Tasks Vision** (`PoseLandmarker` Live Stream)     |
 | **Angle Math**    | NumPy `arctan2` 2D vector math             | Native Kotlin vector calculations in `AngleMath.kt`           |
-| **HUD / Visuals** | Desktop `cv2.putText` canvas               | Hardware-accelerated **Jetpack Compose** overlays             |
+| **HUD / Visuals** | Desktop `cv2.putText` canvas               | Hardware-accelerated **Jetpack Compose** boss-battle HUD      |
 | **TTS Audio**     | Windows SAPI5 COM / Thread Queue           | Native Android `TextToSpeech` engine                          |
 | **Cloud & Auth**  | Local console output only                  | **Firebase Auth** (Google Sign-In) + **Cloud Firestore**      |
 | **Rankings**      | Session-only score                         | Real-time global daily leaderboard (Collection Group queries) |
@@ -52,6 +52,8 @@ PushUp-Champ/
 * **On-Device Computer Vision:** Real-time joint detection using Google's MediaPipe Pose Landmarker without sending video data off-device.
 * **Biomechanical Rep Validation:** Strict elbow flexion tracking — approximately `160°` top lockout to `≤90°` bottom depth — to enforce proper pushup form.
 * **Dynamic Distance Guard:** Automated landmark visibility checks trigger real-time audio and visual warnings such as *"Please step back"* when the user is out of frame.
+* **5-Second Ready-Up Countdown:** A "GET READY" countdown gives the user time to get into position before each 30-second round starts — reps can't be counted until it hits zero.
+* **Boss-Battle HUD:** A versus-screen-style interface — YOU vs. BOT health bars face off across a circular round timer, an expanding shockwave ring punches out of the rep counter on every completed rep (with a bigger gold flash every 10th rep), and a fighting-game-style combo counter lights up on fast consecutive reps.
 * **Offline AI Bot Duel:** Battle against an AI opponent featuring dynamic fatigue-curve scaling and natural reaction jitter.
 * **Seamless Authentication:** Single-tap Google Sign-In using Android Credential Manager and Firebase Authentication.
 * **Global Daily Leaderboard:** Cloud-synced daily workout statistics powered by Firestore collection-group queries.
@@ -61,6 +63,7 @@ PushUp-Champ/
 ### 1. Prerequisites
 
 * **Android Studio** Ladybug or newer
+* **JDK 17** set as the project's Gradle JDK (Settings → Build, Execution, Deployment → Build Tools → Gradle). Newer bundled runtimes (JDK 21/25) can cause obscure `lintVitalAnalyzeRelease` failures with this project's Android Gradle Plugin version — stick to 17.
 * Physical Android device running **Android 7.0 (API 24)** or higher
 * A physical device is recommended because emulators may not reliably support real-time pose tracking.
 
@@ -84,11 +87,13 @@ android-app/app/src/main/assets/pose_landmarker_full.task
 com.pushupchamp.app
 ```
 
-3. Generate your local debug **SHA-1 fingerprint**:
+3. Generate your local **debug** SHA-1 fingerprint:
 
 ```bash
 ./gradlew signingReport
 ```
+
+(If `gradlew` can't find Java, run it via Android Studio's Gradle panel — `app → Tasks → android → signingReport` — instead, or use `keytool -list -v -keystore %USERPROFILE%\.android\debug.keystore -alias androiddebugkey -storepass android -keypass android` directly.)
 
 4. Add the SHA-1 fingerprint to your Firebase project settings.
 5. Enable **Authentication → Sign-in method → Google**.
@@ -122,6 +127,18 @@ service cloud.firestore {
 android-app/app/google-services.json
 ```
 
+### 4. Release Signing (required for distributed builds)
+
+Google Sign-In is validated per signing certificate — a **debug build and a release build have different SHA-1 fingerprints**, even from the same source code. Skipping this step is the #1 cause of "sign-in does nothing" on a release APK that worked fine in debug.
+
+1. In Android Studio: **Build → Generate Signed Bundle / APK → APK**, then **Create new...** to generate a release keystore (`.jks`). Store it **outside the repo** and back it up somewhere durable — losing it means you can never update the app under the same identity again.
+2. Get the release variant's SHA-1: `./gradlew signingReport` → look for the `Variant: release` block, **or** run `keytool -list -v -keystore path\to\your-release.jks -alias your_alias`.
+3. Add that SHA-1 as an **additional** fingerprint in Firebase (don't remove the debug one — both should be registered).
+4. Re-download `google-services.json` (it now covers both fingerprints) and replace the copy in `android-app/app/`.
+5. Rebuild the signed APK.
+
+> **Distributing the APK:** always share the signed **release** APK, not a debug build — debug builds are signed with an untrusted auto-generated key and are far more likely to be flagged by Google Play Protect on install.
+
 ## 🐍 Running the Python Prototype
 
 To test the standalone desktop computer-vision and mathematical engine:
@@ -134,10 +151,10 @@ python tracker.py
 
 ## 📦 Releases
 
-Compiled universal APK binaries for physical testing are available under the [**Releases**](https://github.com/Shankar-Gavankar/PushUp-Champ/releases) tab.
+Compiled, signed APK binaries for physical testing are available under the [**Releases**](https://github.com/Shankar-Gavankar/PushUp-Champ/releases) tab.
 
-**Current Stable Version:** `v1.1.0`
-Firebase Authentication + Cloud Firestore Leaderboard Integration
+**Current Stable Version:** `v1.2.0`
+Boss-Battle HUD Redesign, Ready-Up Countdown & Signed Release Build
 
 ## 🗺️ Roadmap
 
@@ -145,5 +162,8 @@ Firebase Authentication + Cloud Firestore Leaderboard Integration
 * [x] Native Android Port with CameraX & MediaPipe Tasks
 * [x] Google Sign-In & Firestore User Document Persistence
 * [x] Global Daily Leaderboard Subcollection Queries
+* [x] Boss-Battle HUD Redesign (versus bars, shockwave rep effect, combo counter)
+* [x] 5-Second Ready-Up Countdown
+* [x] Signed Release Build Pipeline
 * [ ] Real-time 1v1 Matchmaking & WebSocket Live Duels
 * [ ] Sound FX and Customizable Avatar Profiles

@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -93,69 +94,79 @@ fun CameraScreen(viewModel: PushUpViewModel = viewModel()) {
         }
 
         // ── Top HUD: YOU bar (left) · timer ring (center) · BOT bar (right) ──
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // Wrapped in one statusBarsPadding()'d Column so nothing sits under
+        // the status bar / notch on edge-to-edge devices, and so the level
+        // pill + leaderboard button are positioned relative to the bars
+        // above them instead of a brittle hardcoded offset.
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .padding(top = 14.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            FighterBar(
-                label = "YOU",
-                value = state.count,
-                fraction = ((state.xp % 100) / 100f),
-                color = PlayerCyan,
-                alignEnd = false,
-                modifier = Modifier.weight(1f)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                FighterBar(
+                    label = "YOU",
+                    value = state.count,
+                    fraction = ((state.xp % 100) / 100f),
+                    color = PlayerCyan,
+                    alignEnd = false,
+                    modifier = Modifier.weight(1f)
+                )
 
-            Spacer(modifier = Modifier.width(10.dp))
-            TimerRing(secondsLeft = state.secondsLeft, roundState = state.roundState)
-            Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                TimerRing(secondsLeft = state.secondsLeft, roundState = state.roundState)
+                Spacer(modifier = Modifier.width(10.dp))
 
-            FighterBar(
-                label = "BOT",
-                value = state.botCount,
-                fraction = fatigueFraction(state.botCount, state.count),
-                color = BotCrimson,
-                alignEnd = true,
-                modifier = Modifier.weight(1f)
-            )
+                FighterBar(
+                    label = "BOT",
+                    value = state.botCount,
+                    fraction = fatigueFraction(state.botCount, state.count),
+                    color = BotCrimson,
+                    alignEnd = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                LevelPill(level = state.level)
+                Spacer(modifier = Modifier.width(8.dp))
+                LeaderboardButton(onClick = {
+                    context.startActivity(android.content.Intent(context, LeaderboardActivity::class.java))
+                })
+            }
         }
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 88.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LevelPill(level = state.level)
-            Spacer(modifier = Modifier.width(8.dp))
-            LeaderboardButton(onClick = {
-                context.startActivity(android.content.Intent(context, LeaderboardActivity::class.java))
-            })
-        }
-
-        // ── Center: rep counter with shockwave ring + combo callout ──
+        // ── Center: "GET READY" prep countdown, or rep counter + shockwave ring ──
         Box(modifier = Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
-            ShockwaveRing(repEventId = state.repEventId, milestone = state.count > 0 && state.count % 10 == 0)
+            if (state.roundState == RoundState.COUNTDOWN) {
+                PrepCountdown(secondsLeft = state.countdownSecondsLeft)
+            } else {
+                ShockwaveRing(repEventId = state.repEventId, milestone = state.count > 0 && state.count % 10 == 0)
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "${state.count}",
-                    color = Color.White,
-                    fontSize = 108.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-2).sp
-                )
-                Text(
-                    text = "REPS",
-                    color = Ember,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 6.sp
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${state.count}",
+                        color = Color.White,
+                        fontSize = 108.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-2).sp
+                    )
+                    Text(
+                        text = "REPS",
+                        color = Ember,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 6.sp
+                    )
+                }
             }
         }
 
@@ -190,6 +201,7 @@ fun CameraScreen(viewModel: PushUpViewModel = viewModel()) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             ControlButtons(state = state, onStart = viewModel::startRound, onReset = viewModel::resetRound)
@@ -205,6 +217,34 @@ fun CameraScreen(viewModel: PushUpViewModel = viewModel()) {
                     .padding(bottom = 74.dp)
             )
         }
+    }
+}
+
+/** Big "GET READY" countdown shown for PREP_SECONDS before the round actually starts. */
+@Composable
+private fun PrepCountdown(secondsLeft: Int) {
+    val scale = remember { Animatable(1.6f) }
+    LaunchedEffect(secondsLeft) {
+        scale.snapTo(1.6f)
+        scale.animateTo(1f, animationSpec = tween(280))
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "GET READY",
+            color = Ember,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 4.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "$secondsLeft",
+            color = Color.White,
+            fontSize = 130.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.graphicsLayer(scaleX = scale.value, scaleY = scale.value)
+        )
     }
 }
 
@@ -408,22 +448,26 @@ private fun ControlButtons(
     onStart: () -> Unit,
     onReset: () -> Unit
 ) {
+    val canStart = state.roundState == RoundState.IDLE || state.roundState == RoundState.FINISHED
+    val startLabel = when (state.roundState) {
+        RoundState.COUNTDOWN -> "GET READY..."
+        RoundState.RUNNING -> "BATTLE IN PROGRESS"
+        RoundState.FINISHED -> "RUN IT BACK"
+        RoundState.IDLE -> "START 30s BATTLE"
+    }
+
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Button(
             onClick = onStart,
-            enabled = state.roundState != RoundState.RUNNING,
+            enabled = canStart,
             colors = ButtonDefaults.buttonColors(containerColor = Ember, disabledContainerColor = EmberDim),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f).height(50.dp)
         ) {
-            Text(
-                if (state.roundState == RoundState.FINISHED) "RUN IT BACK" else "START 30s BATTLE",
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.5.sp
-            )
+            Text(startLabel, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
         }
         OutlinedButton(
             onClick = onReset,

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
-enum class RoundState { IDLE, RUNNING, FINISHED }
+enum class RoundState { IDLE, COUNTDOWN, RUNNING, FINISHED }
 
 data class PushUpUiState(
     val count: Int = 0,
@@ -24,6 +24,7 @@ data class PushUpUiState(
     val stepBackWarning: Boolean = false,
     val roundState: RoundState = RoundState.IDLE,
     val secondsLeft: Int = ROUND_DURATION_SECONDS,
+    val countdownSecondsLeft: Int = 0,
     val botCount: Int = 0,
     val xp: Int = 0,
     val level: Int = 1,
@@ -36,6 +37,8 @@ data class PushUpUiState(
 ) {
     companion object {
         const val ROUND_DURATION_SECONDS = 30
+        /** "Get in position" countdown shown before the round actually starts. */
+        const val PREP_SECONDS = 5
     }
 }
 
@@ -101,15 +104,42 @@ class PushUpViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Starts a 5-second "get in position" countdown, then automatically
+     * begins the 30-second round. Reps aren't counted during the
+     * countdown (processPoseResult only advances the counter while
+     * roundState == RUNNING), so there's no risk of a rep sneaking in
+     * before "Go".
+     */
     fun startRound() {
         repEngine.reset()
         bot.reset()
-        roundStartMs = System.currentTimeMillis()
         lastRepAtMs = 0L
-        _uiState.value = PushUpUiState(roundState = RoundState.RUNNING)
-        tts.announce("Go")
+        _uiState.value = PushUpUiState(
+            roundState = RoundState.COUNTDOWN,
+            countdownSecondsLeft = PushUpUiState.PREP_SECONDS
+        )
 
         timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            for (secondsLeft in PushUpUiState.PREP_SECONDS downTo 1) {
+                _uiState.value = _uiState.value.copy(countdownSecondsLeft = secondsLeft)
+                tts.announce(secondsLeft.toString())
+                delay(1000)
+            }
+            beginRound()
+        }
+    }
+
+    private fun beginRound() {
+        roundStartMs = System.currentTimeMillis()
+        _uiState.value = _uiState.value.copy(
+            roundState = RoundState.RUNNING,
+            secondsLeft = PushUpUiState.ROUND_DURATION_SECONDS,
+            countdownSecondsLeft = 0
+        )
+        tts.announce("Go")
+
         timerJob = viewModelScope.launch {
             while (true) {
                 val elapsedMs = System.currentTimeMillis() - roundStartMs
